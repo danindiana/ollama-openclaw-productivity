@@ -31,6 +31,11 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if ! [[ "$TOP_N" =~ ^[0-9]+$ ]] || [[ "$TOP_N" -le 0 ]]; then
+    printf 'Error: --top must be a positive integer (got: %s)\n' "$TOP_N" >&2
+    exit 1
+fi
+
 # ── color helpers ─────────────────────────────────────────────────────────────
 G=$'\033[32m'; Y=$'\033[33m'; C=$'\033[36m'; B=$'\033[1m'; N=$'\033[0m'
 log()  { printf '%s[pipeline]%s %s\n' "$C" "$N" "$*" >&2; }
@@ -69,9 +74,11 @@ log "Found $TOTAL_FOUND listings total"
 
 # ── index listings — search-rooms auto-indexes, this is a silent no-op top-up ──
 # Redirect all output: progress bars would spam if 0 new listings found (common)
-openclaw-housing-suite index-listings "$RAW_JSON" >/dev/null 2>&1 \
-    && ok "Semantic index updated" \
-    || warn "index-listings failed (nomic-embed-text may not be pulled) — semantic-search unavailable"
+if openclaw-housing-suite index-listings "$RAW_JSON" >/dev/null 2>&1; then
+    ok "Semantic index updated"
+else
+    warn "index-listings failed (nomic-embed-text may not be pulled) — semantic-search unavailable"
+fi
 
 # ── extract top N by score, deduplicating by URL ─────────────────────────────
 log "Extracting top $TOP_N listings by score (deduplicating by URL)..."
@@ -152,6 +159,7 @@ log "Assembling report → $REPORT"
     printf '## Qualitative Analysis (%s)\n\n' "$ANALYSIS_MODEL"
 
     for f in "$ANALYSES_DIR"/batch_*.txt; do
+        [[ -f "$f" ]] || continue
         cat "$f"
         printf '\n'
     done
@@ -162,7 +170,7 @@ log "Assembling report → $REPORT"
     printf 'source %s\n' "$OPENCLAW_VENV"
     printf 'openclaw-housing-suite index-stats\n'
     printf 'openclaw-housing-suite semantic-search --query "pet-friendly all bills paid"\n'
-    printf 'openclaw-housing-suite semantic-search --query "month-to-month under $800"\n'
+    printf 'openclaw-housing-suite semantic-search --query "month-to-month under %s800"\n' '$'
     printf '```\n'
 
 } > "$REPORT"
